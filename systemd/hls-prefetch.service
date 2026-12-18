@@ -1,0 +1,14 @@
+[Unit]
+Description=Shared Pure-RAM HLS Concurrent Prefetch Proxy (TVBox & MoonTV)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/shenb/tvbox-service
+ExecStart=/usr/bin/python3 /home/shenb/tvbox-service/hls_prefetch.py
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

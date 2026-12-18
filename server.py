@@ -217,6 +217,32 @@ def classify_subcategories(raw_classes):
 
     return movies, tvs, vas, animes
 
+
+HLS_PREFETCH_PORT = 5889
+
+def wrap_hls_prefetch(data):
+    if not isinstance(data, dict) or 'list' not in data:
+        return data
+    prefix = f"http://{LAN_IP}:{HLS_PREFETCH_PORT}/m3u8?url="
+    for item in data.get('list', []):
+        play_str = item.get('vod_play_url')
+        if not play_str or not isinstance(play_str, str):
+            continue
+        new_groups = []
+        for group in play_str.split('$$$'):
+            new_eps = []
+            for ep in group.split('#'):
+                if '$' in ep:
+                    label, u = ep.rsplit('$', 1)
+                    if u.startswith('http') and '.m3u8' in u.lower() and f':{HLS_PREFETCH_PORT}/m3u8' not in u and f'://{LAN_IP}:' not in u:
+                        u = prefix + urllib.parse.quote(u, safe='')
+                    new_eps.append(f"{label}${u}")
+                else:
+                    new_eps.append(ep)
+            new_groups.append('#'.join(new_eps))
+        item['vod_play_url'] = '$$$'.join(new_groups)
+    return data
+
 def proxy_aggregate_cms(source_key, query_params):
     """核心聚合代理引擎：将采集站的碎片分类自动汇聚为标准的【电影】、【电视】、【综艺】、【动漫】"""
     api_base = get_real_source_api(source_key)
@@ -1092,7 +1118,7 @@ class TVBoxRequestHandler(BaseHTTPRequestHandler):
         # 1. 本地轻量 SQLite 超级私有聚合源端点（多线路合成 + 多维筛选方案B + 毫秒级秒开）
         elif path in ['/api/vod', '/api/super_vod']:
             query_params = urllib.parse.parse_qs(parsed.query)
-            data = handle_super_vod(query_params)
+            data = wrap_hls_prefetch(handle_super_vod(query_params))
             content = json.dumps(data, ensure_ascii=False).encode('utf-8')
             self.send_response(200)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -1107,7 +1133,7 @@ class TVBoxRequestHandler(BaseHTTPRequestHandler):
             parts = path.strip('/').split('/')
             source_key = parts[1] if len(parts) >= 2 else 'hongniu'
             query_params = urllib.parse.parse_qs(parsed.query)
-            data = proxy_aggregate_cms(source_key, query_params)
+            data = wrap_hls_prefetch(proxy_aggregate_cms(source_key, query_params))
             content = json.dumps(data, ensure_ascii=False).encode('utf-8')
             self.send_response(200)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
